@@ -1,83 +1,72 @@
 pipeline {
-
     agent any
 
     tools {
-        maven 'maven_3_5_0'
+        maven 'Maven-3.10.3'
         jdk 'jdk21'
-    }
-
-    environment {
-        DOCKER_IMAGE = 'javatechie/devops-integration'
-        DOCKER_TAG = "${BUILD_NUMBER}"
     }
 
     stages {
 
-        stage('Checkout') {
-            steps {
-                git branch: 'main',
-                    url: 'https://github.com/Java-Techie-jt/devops-automation'
-            }
-        }
-
         stage('Build Maven') {
             steps {
-                sh 'mvn clean verify'
+                checkout scmGit(
+                    branches: [[name: '*/main']],
+                    extensions: [],
+                    userRemoteConfigs: [[
+                        url: 'https://github.com/yadavboy/devops-automation'
+                    ]]
+                )
+
+                sh 'mvn clean install'
             }
         }
 
         stage('Build Docker Image') {
             steps {
-                sh """
-                    docker build \
-                    -t ${DOCKER_IMAGE}:${DOCKER_TAG} \
-                    -t ${DOCKER_IMAGE}:latest .
-                """
+                sh 'docker build -t vkyyadav007/devops-integration .'
             }
         }
 
-        stage('Push Image to Docker Hub') {
+        stage('Push Image to Hub') {
             steps {
                 withCredentials([
-                    usernamePassword(
-                        credentialsId: 'dockerhub-credentials',
-                        usernameVariable: 'DOCKER_USERNAME',
-                        passwordVariable: 'DOCKER_PASSWORD'
+                    string(
+                        credentialsId: 'dockerhub-pwd',
+                        variable: 'dockerhubpwd'
                     )
                 ]) {
                     sh '''
-                        echo "$DOCKER_PASSWORD" |
-                        docker login -u "$DOCKER_USERNAME" --password-stdin
-
-                        docker push ${DOCKER_IMAGE}:${DOCKER_TAG}
-                        docker push ${DOCKER_IMAGE}:latest
-
-                        docker logout
+                        echo "$dockerhubpwd" | docker login \
+                        -u vkyyadav007 --password-stdin
                     '''
                 }
+
+                sh 'docker push vkyyadav007/devops-integration'
             }
-        }
-
-        stage('Deploy to Kubernetes') {
-            steps {
-                script {
-                    kubernetesDeploy(
-                        configs: 'deploymentservice.yaml',
-                        kubeconfigId: 'k8sconfigpwd'
-                    )
-                }
-            }
-        }
-    }
-
-    post {
-        success {
-            echo 'Build and deployment successful!'
-        }
-
-        failure {
-            echo 'Build or deployment failed!'
         }
     }
 }
+
+//         stage('Deploy to Kubernetes') {
+//             steps {
+//                 script {
+//                     kubernetesDeploy(
+//                         configs: 'deploymentservice.yaml',
+//                         kubeconfigId: 'k8sconfigpwd'
+//                     )
+//                 }
+//             }
+//         }
+//     }
+//
+//     post {
+//         success {
+//             echo 'Build and deployment successful!'
+//         }
+//
+//         failure {
+//             echo 'Build or deployment failed!'
+//         }
+//     }
+// }
